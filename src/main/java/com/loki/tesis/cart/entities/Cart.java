@@ -106,4 +106,23 @@ public class Cart {
                 .findFirst()
                 .orElseThrow(() -> new EntityNotFoundException("Cart item not found."));
     }
+
+    public List<User> getSellers() {
+        return cartItems.stream()
+                .map(item -> item.getProduct().getSeller())
+                .toList();
+    }
+
+    public boolean isStockValid() {
+        for(CartItem cartItem : cartItems) {
+            if (!cartItem.hasStock())
+                return false;
+        }
+
+        return true;
+    }
+
+    public void clearItems() {
+        cartItems.clear();
+    }
 }

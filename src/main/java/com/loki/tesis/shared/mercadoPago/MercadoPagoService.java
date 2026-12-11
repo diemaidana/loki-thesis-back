@@ -6,6 +6,7 @@ import com.mercadopago.client.preference.PreferenceClient;
 import com.mercadopago.client.preference.PreferenceItemRequest;
 import com.mercadopago.client.preference.PreferenceRequest;
 import com.mercadopago.core.MPRequestOptions;
+import com.mercadopago.exceptions.MPApiException;
 import com.mercadopago.resources.payment.Payment;
 import com.mercadopago.resources.preference.Preference;
 import org.springframework.stereotype.Service;
@@ -16,9 +17,7 @@ import java.util.UUID;
 @Service
 public class MercadoPagoService {
 
-    public String createPreference(String sellerAccessToken,
-                                   List<MercadoPagoItemDTO> items,
-                                   UUID orderId) {
+    public String createPreference(List<MercadoPagoItemDTO> items, UUID orderId) {
         try {
             List<PreferenceItemRequest> preferenceItemsRequests = items.stream()
                     .map(item -> PreferenceItemRequest.builder()
@@ -39,19 +38,21 @@ public class MercadoPagoService {
             PreferenceRequest preferenceRequest = PreferenceRequest.builder()
                     .items(preferenceItemsRequests)
                     .backUrls(preferenceBackUrlsRequest)
-                    .autoReturn("approved")
+                    // .autoReturn("approved") COMMENT TO BE REMOVED IN PRODUCTION
                     .externalReference(String.valueOf(orderId))
                     .build();
 
-            MPRequestOptions requestOptions = MPRequestOptions.builder()
-                    .accessToken(sellerAccessToken)
-                    .build();
-
             PreferenceClient client = new PreferenceClient();
-            Preference preference = client.create(preferenceRequest, requestOptions);
+            Preference preference = client.create(preferenceRequest);
 
             return preference.getInitPoint();
-        }catch (Exception e) {
+        } catch(MPApiException e) {
+            throw new MercadoPagoException(
+                    "MercadoPago API error (" + e.getApiResponse().getStatusCode() + "): "
+                            + e.getApiResponse().getContent()
+            );
+        }
+        catch (Exception e) {
             throw new MercadoPagoException("MercadoPago connection failed: " + e.getMessage());
         }
     }

@@ -66,7 +66,7 @@ public class AuthService {
         credential.setUser(user);
         Credential saved = credentialService.save(credential);
 
-        authEmailService.sendVerificationEmail(saved);
+        //authEmailService.sendVerificationEmail(saved);
 
         return authMapper.toAccountResponseDTO(user, saved);
     }

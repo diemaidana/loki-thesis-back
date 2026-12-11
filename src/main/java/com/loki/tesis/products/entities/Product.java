@@ -118,4 +118,12 @@ public class Product {
                 .map(ProductImage::getPublicId)
                 .toList();
     }
+
+    public boolean isPublished() {
+        return status.equals(ProductStatus.PUBLISHED);
+    }
+
+    public boolean isEnoughStock(Integer amount) {
+        return stock >= amount;
+    }
 }

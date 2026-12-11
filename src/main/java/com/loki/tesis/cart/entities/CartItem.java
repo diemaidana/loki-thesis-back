@@ -54,4 +54,8 @@ public class CartItem {
     public void addQuantity(Integer quantity) {
         this.quantity += quantity;
     }
+
+    public boolean hasStock() {
+        return product.getStock() > quantity;
+    }
 }
