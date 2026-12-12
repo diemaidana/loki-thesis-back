@@ -6,6 +6,10 @@ import com.loki.tesis.auth.exception.ForbiddenException;
 import com.loki.tesis.offers.dto.CounterOfferRequestDTO;
 import com.loki.tesis.offers.dto.CreateOfferRequestDto;
 import com.loki.tesis.offers.dto.OfferResponseDTO;
+import com.loki.tesis.orders.OrderEntity;
+import com.loki.tesis.orders.OrderService;
+import com.loki.tesis.orders.dtos.OrderItemInput;
+import com.loki.tesis.orders.dtos.OrderResponseDTO;
 import com.loki.tesis.products.ProductStatus;
 import com.loki.tesis.products.entities.Product;
 import com.loki.tesis.products.ProductRepository;
@@ -27,8 +31,6 @@ import java.util.UUID;
 public class OfferService {
     private final OfferRepository offerRepository;
     private final OfferMapper offerMapper;
-
-    private final UserRepository userRepository;
     private final ProductRepository productRepository;
 
     @Transactional
@@ -82,7 +84,11 @@ public class OfferService {
 
         offer.setStatus(OfferStatus.ACCEPTED);
 
-        // CREAR ORDER
+        OrderItemInput item = new OrderItemInput(
+                offer.getProduct(),
+                offer.getPrice(),
+                offer.getAmount()
+        );
 
         return offerMapper.toResponseDTO(offer);
     }
@@ -93,6 +99,9 @@ public class OfferService {
 
         if(!validatePriceOffer(counterOffer.price(), offer.getProduct()))
             throw new IllegalArgumentException("Price offered not valid.");
+
+        if(!validateAmountOffer(counterOffer.amount(), offer.getProduct()))
+            throw new IllegalArgumentException("Amount is not valid.");
 
         offer.setPrice(counterOffer.price());
         offer.setAmount(counterOffer.amount());
@@ -137,8 +146,6 @@ public class OfferService {
         OfferEntity offer = getValidActiveOrUnpaidOffer(offerId, credential);
 
         offer.setStatus(OfferStatus.CANCELLED);
-
-        // DELETE ORDER IF CREATED
     }
 
     private OfferEntity getValidActiveOrUnpaidOffer(UUID offerId, Credential credential) {

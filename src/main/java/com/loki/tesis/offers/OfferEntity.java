@@ -93,4 +93,8 @@ public class OfferEntity {
         else
             lastUserType = OfferUserType.BUYER;
     }
+
+    public boolean isBuyerValid(UUID buyerUuid) {
+        return buyer.getUuid().equals(buyerUuid);
+    }
 }

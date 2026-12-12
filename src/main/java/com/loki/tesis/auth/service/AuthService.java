@@ -5,6 +5,7 @@ import com.loki.tesis.auth.credential.enums.RoleType;
 import com.loki.tesis.auth.credential.service.CredentialService;
 import com.loki.tesis.auth.dto.request.LoginRequestDTO;
 import com.loki.tesis.auth.dto.request.RegisterRequestDTO;
+import com.loki.tesis.auth.dto.request.ResetPasswordRequestDTO;
 import com.loki.tesis.auth.dto.response.AccountResponseDTO;
 import com.loki.tesis.auth.dto.response.LoginResponseDTO;
 import com.loki.tesis.auth.exception.AccountLockedException;
@@ -71,6 +72,7 @@ public class AuthService {
             authEmailService.sendVerificationEmail(saved);
         }
 
+        return authMapper.toAccountResponseDTO(user, saved);
     }
 
     @Transactional(noRollbackFor = {InvalidCredentialsException.class, AccountLockedException.class})
@@ -161,7 +163,6 @@ public class AuthService {
                 + lockoutDurationMinutes + " minutos.";
     }
 
-    @Transactional
     public void verifyEmail(String token) {
         authEmailService.verifyEmail(token);
     }

@@ -32,7 +32,7 @@ public enum OfferStatus {
     EXPIRED,
 
     /**
-     * The offer has been payed.
+     * The offer has an order issued.
      */
-    PAID
+    ORDERED
 }

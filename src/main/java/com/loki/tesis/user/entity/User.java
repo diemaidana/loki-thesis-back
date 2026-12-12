@@ -57,6 +57,9 @@ public class User {
     @Embedded
     private Address address;
 
+    @Column(name = "mp_access_token")
+    private String mercadoPagoToken;
+
     @PrePersist
     private void prePersist() {
         this.uuid = UuidCreator.getTimeOrderedEpoch();
