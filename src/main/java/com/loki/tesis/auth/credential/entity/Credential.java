@@ -60,12 +60,19 @@ public class Credential implements UserDetails {
     @Column(nullable = false)
     private Long version;
 
+    @Column(nullable = false, name = "password_change_attempts")
+    private Integer passwordChangeAttempts;
+
+    @Column(name = "password_change_window_start")
+    private Instant passwordChangeWindowStart;
+
     @PrePersist
     public void prePersist() {
         this.roleType = RoleType.ROLE_USER;
         this.loginAttempts = 0;
         this.version = 0L;
         this.tokenVersion = 0L;
+        this.passwordChangeAttempts = 0;
     }
 
     @Override

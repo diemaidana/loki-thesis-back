@@ -36,6 +36,8 @@ public interface AuthMapper {
     @Mapping(target = "authorities", ignore = true)
     @Mapping(target = "version", ignore = true)
     @Mapping(target = "tokenVersion", ignore = true)
+    @Mapping(target = "passwordChangeAttempts", ignore = true)
+    @Mapping(target = "passwordChangeWindowStart", ignore = true)
     Credential toCredentialEntity(RegisterRequestDTO registerRequestDTO);
 
     @Mapping(source = "user.uuid", target = "uuid")

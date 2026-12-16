@@ -10,6 +10,8 @@ import com.loki.tesis.auth.dto.response.AccountResponseDTO;
 import com.loki.tesis.auth.dto.response.LoginResponseDTO;
 import com.loki.tesis.auth.exception.AccountLockedException;
 import com.loki.tesis.auth.exception.InvalidCredentialsException;
+import com.loki.tesis.auth.exception.InvalidPasswordException;
+import com.loki.tesis.auth.exception.PasswordChangeLockedException;
 import com.loki.tesis.auth.mapper.AuthMapper;
 import com.loki.tesis.shared.security.dto.IssuedToken;
 import com.loki.tesis.shared.security.service.JwtService;
@@ -71,8 +73,6 @@ public class AuthService {
             Credential saved = credentialService.save(credential);
             authEmailService.sendVerificationEmail(saved);
         }
-
-        return authMapper.toAccountResponseDTO(user, saved);
     }
 
     @Transactional(noRollbackFor = {InvalidCredentialsException.class, AccountLockedException.class})
@@ -163,10 +163,12 @@ public class AuthService {
                 + lockoutDurationMinutes + " minutos.";
     }
 
+    @Transactional
     public void verifyEmail(String token) {
         authEmailService.verifyEmail(token);
     }
 
+    @Transactional
     public void resetPassword(String token, String newPassword) {
         authEmailService.resetPassword(token, newPassword);
     }
@@ -183,16 +185,34 @@ public class AuthService {
                          .filter(c -> !c.isEmailVerified())
                          .ifPresent(authEmailService::sendVerificationEmail);
     }
-
+/*
     @Transactional
     public void changePassword(Credential credential, String currentPassword, String newPassword) {
         Credential managedCredential = credentialService.findByUuid(credential.getUser().getUuid());
 
         if (!passwordEncoder.matches(currentPassword, managedCredential.getPassword())) {
-            throw new InvalidCredentialsException("La contraseña actual es incorrecta.");
+            throw new InvalidPasswordException("La contraseña actual es incorrecta.");
         }
         managedCredential.setPassword(passwordEncoder.encode(newPassword));
         managedCredential.setTokenVersion(managedCredential.getTokenVersion() + 1);
+
+        authEmailService.sendPasswordChangeNotificationEmail(managedCredential);
+    }
+*/
+    @Transactional(noRollbackFor = {InvalidPasswordException.class, PasswordChangeLockedException.class})
+    public void changePassword(Credential credential, String currentPassword, String newPassword) {
+        Credential managedCredential = credentialService.findByUuid(credential.getUser().getUuid());
+
+        credentialService.ensurePasswordChangeAllowed(managedCredential);
+
+        if (!passwordEncoder.matches(currentPassword, managedCredential.getPassword())) {
+            credentialService.registerFailedPasswordChange(managedCredential);
+            throw new InvalidPasswordException("La contraseña actual es incorrecta.");
+        }
+
+        managedCredential.setPassword(passwordEncoder.encode(newPassword));
+        managedCredential.setTokenVersion(managedCredential.getTokenVersion() + 1);
+        credentialService.clearPasswordChangeAttempts(managedCredential);
 
         authEmailService.sendPasswordChangeNotificationEmail(managedCredential);
     }
