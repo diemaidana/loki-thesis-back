@@ -2,6 +2,8 @@ package com.loki.tesis.user.service;
 
 import com.loki.tesis.auth.credential.entity.Credential;
 import com.loki.tesis.auth.credential.service.CredentialService;
+import com.loki.tesis.auth.dto.response.AccountResponseDTO;
+import com.loki.tesis.auth.mapper.AuthMapper;
 import com.loki.tesis.user.dto.UserResponseDTO;
 import com.loki.tesis.user.dto.UserUpdateDTO;
 import com.loki.tesis.user.entity.User;
@@ -25,6 +27,7 @@ public class UserService {
     private final UserRepository userRepository;
     private final UserMapper userMapper;
     private final CredentialService credentialService;
+    private final AuthMapper authMapper;
 
     @PersistenceContext
     private EntityManager entityManager;
@@ -43,12 +46,12 @@ public class UserService {
 
     /* hago un Update del Usuario */
     @Transactional
-    public UserResponseDTO updateUser(UUID uuid, UserUpdateDTO  userUpdateDTO) {
-        User user = findUserEntityByUuid(uuid);
+    public AccountResponseDTO updateUser(UserUpdateDTO  userUpdateDTO, Credential credential) {
+        User user = findUserEntityByUuid(credential.getUser().getUuid());
         userMapper.updateUserFromDTO(userUpdateDTO, user);
-
         userRepository.save(user);
-        return userMapper.toUserResponseDTO(user);
+
+        return authMapper.toAccountResponseDTO(user, credential);
     }
 
     @Transactional
@@ -56,9 +59,10 @@ public class UserService {
         User user = findUserEntityByUuid(uuid);
 
         if (user.getStatus() == AccountStatus.INACTIVE) {
-            throw new UserAlreadyInactiveException("El usuario con UUID " + uuid + " ya esta inactivo");
+            throw new UserAlreadyInactiveException("El usuario ya esta inactivo");
         }
         user.setStatus(AccountStatus.INACTIVE); // Aca hacemos la baja logica.
+
         Credential credential = credentialService.findByUuid(uuid);
         credential.setTokenVersion(credential.getTokenVersion() + 1);
 
