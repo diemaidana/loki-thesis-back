@@ -3,6 +3,7 @@ package com.loki.tesis.products.entities;
 import com.github.f4b6a3.uuid.UuidCreator;
 import com.loki.tesis.categories.CategoryEntity;
 import com.loki.tesis.products.ProductStatus;
+import com.loki.tesis.products.exception.InvalidProductStateException;
 import com.loki.tesis.user.entity.User;
 import jakarta.persistence.*;
 import lombok.*;
@@ -10,6 +11,7 @@ import lombok.*;
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
@@ -79,7 +81,11 @@ public class Product {
         updatedAt = LocalDateTime.now();
     }
 
+    // Un producto publicado siempre tiene portada: no se puede publicar sin imágenes.
     public void publish() {
+        if (images.isEmpty()) {
+            throw new InvalidProductStateException("A product cannot be published without images.");
+        }
         status = ProductStatus.PUBLISHED;
     }
 
@@ -88,7 +94,11 @@ public class Product {
         image.setProduct(this);
     }
 
+    // Un producto publicado no puede quedarse sin imágenes: primero hay que despublicarlo.
     public void deleteImage(ProductImage image) {
+        if (status == ProductStatus.PUBLISHED && images.size() == 1) {
+            throw new InvalidProductStateException("A published product must keep at least one image. Unpublish it first.");
+        }
         images.remove(image);
         image.setProduct(null);
         reorderImages(image.getDisplayOrder());
@@ -105,12 +115,22 @@ public class Product {
         return images.size();
     }
 
+    /*
+     * Portada = la imagen con menor displayOrder.
+     * - UNPUBLISHED sin imágenes → null (borrador en preparación, es un estado válido).
+     * - PUBLISHED nunca puede quedar sin portada: publish() y deleteImage() lo impiden.
+     *   Si igual pasa, es un bug o un dato corrupto → falla en vez de devolver null.
+     */
     public String getCoverImage() {
-        return images.stream()
-                .filter(i -> i.getDisplayOrder() == 1)
-                .findFirst()
+        String cover = images.stream()
+                .min(Comparator.comparing(ProductImage::getDisplayOrder))
                 .map(ProductImage::getPublicId)
-                .orElseThrow(() -> new EntityNotFoundException("Cover image not found."));
+                .orElse(null);
+
+        if (cover == null && status == ProductStatus.PUBLISHED) {
+            throw new IllegalStateException("Published product " + productCode + " has no cover image.");
+        }
+        return cover;
     }
 
     public List<String> getImagesPublicId() {

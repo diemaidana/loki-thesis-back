@@ -1,8 +1,10 @@
 package com.loki.tesis.products;
 
 import com.loki.tesis.auth.credential.entity.Credential;
+import com.loki.tesis.products.dtos.request.OwnerStatusFilter;
 import com.loki.tesis.products.dtos.request.ProductFilter;
 import com.loki.tesis.products.dtos.request.ProductRequestDto;
+import com.loki.tesis.products.dtos.response.OwnerProductResponseDto;
 import com.loki.tesis.products.dtos.response.ProductCreatedResponseDto;
 import com.loki.tesis.products.dtos.response.ProductDetailResponseDto;
 import com.loki.tesis.products.dtos.response.ProductSummaryResponseDto;
@@ -63,8 +65,6 @@ public class ProductController {
         return ResponseEntity.ok(productService.getAllUnpublished(filter, page));
     }
 
-
-
     @GetMapping("/{productCode}")
     public ResponseEntity<ProductDetailResponseDto> getProductDetailByProductCode(@PathVariable UUID productCode) {
         return ResponseEntity.ok(productService.getProductDetailsByProductCode(productCode));
@@ -87,5 +87,21 @@ public class ProductController {
     public ResponseEntity<ProductSummaryResponseDto> uploadImages(@PathVariable UUID productCode, @RequestPart List<@ValidImage MultipartFile> images,
                                                                   @AuthenticationPrincipal Credential credential) {
         return ResponseEntity.ok(productService.uploadImages(productCode, images, credential));
+    }
+
+    @GetMapping("/owner")
+    public ResponseEntity<Page<OwnerProductResponseDto>> getAllOwnerProducts(
+            @Valid ProductFilter filter,
+            @RequestParam(name = "status", required = false) OwnerStatusFilter  ownerStatusFilter,
+            @PageableDefault(size = 20) Pageable page,
+            @AuthenticationPrincipal Credential credential) {
+        return ResponseEntity.ok(productService.getMyProducts(filter,ownerStatusFilter, page, credential));
+    }
+
+    @GetMapping("/owner/{productCode}")
+    public ResponseEntity<OwnerProductResponseDto> getOwnerProductByProductCode(
+                                                                @PathVariable UUID productCode,
+                                                                @AuthenticationPrincipal Credential credential) {
+        return ResponseEntity.ok(productService.getMyProduct(productCode, credential));
     }
 }

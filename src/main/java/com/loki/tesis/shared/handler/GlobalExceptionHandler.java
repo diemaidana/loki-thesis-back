@@ -5,6 +5,8 @@ import com.loki.tesis.auth.verification.verificationToken.exception.InvalidToken
 import com.loki.tesis.auth.verification.verificationToken.exception.TokenAlreadyUsedException;
 import com.loki.tesis.auth.verification.verificationToken.exception.TokenExpiredException;
 import com.loki.tesis.auth.verification.verificationToken.exception.TokenNotFoundException;
+import com.loki.tesis.products.exception.InvalidProductStateException;
+import com.loki.tesis.products.exception.ResourceNotFoundException;
 import com.loki.tesis.shared.email.exception.EmailSendException;
 import com.loki.tesis.shared.exception.dto.GlobalError;
 import com.loki.tesis.shared.exception.dto.ValidationError;
@@ -27,6 +29,7 @@ import org.springframework.validation.FieldError;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 
 import java.util.List;
 import java.util.Set;
@@ -105,6 +108,22 @@ public class GlobalExceptionHandler {
         return buildValidationProblem(fieldErrors, globalErrors, "La solicitud contiene errores.");
     }
 
+    // 404 - Not Found
+    // Recurso inexistente o no visible para quien lo pide (ej: producto no publicado).
+    @ExceptionHandler(ResourceNotFoundException.class)
+    public ProblemDetail handleResourceNotFound(ResourceNotFoundException ex) {
+        log.debug("Recurso no encontrado: {}", ex.getMessage());
+        return ProblemDetail.forStatusAndDetail(HttpStatus.NOT_FOUND, ex.getMessage());
+    }
+
+    // 409 - Conflict
+    // La operación dejaría al producto en un estado inválido (ej: publicado sin imágenes).
+    @ExceptionHandler(InvalidProductStateException.class)
+    public ProblemDetail handleInvalidProductState(InvalidProductStateException ex) {
+        log.debug("Estado de producto invalido: {}", ex.getMessage());
+        return ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT, ex.getMessage());
+    }
+
     // 400 - Bad Request
     // Se dispara cuando el cuerpo de la request no se puede parsear
     // JSON cortado, vacio, etc.
@@ -115,6 +134,33 @@ public class GlobalExceptionHandler {
                 HttpStatus.BAD_REQUEST,
                 "El cuerpo de la solicitud esta mal o vacio."
         );
+    }
+
+    // 400 - Bad Request
+    // Un parametro de la URL no tiene el tipo esperado
+    // (ej: UUID mal formado en /products/abc, o ?status=DELETED en /api/me/products).
+    // No se devuelve el valor recibido: sólo se loguea.
+    @ExceptionHandler(MethodArgumentTypeMismatchException.class)
+    public ProblemDetail handleTypeMismatch(MethodArgumentTypeMismatchException ex) {
+        log.debug("Parametro con tipo invalido '{}': {}", ex.getName(), ex.getValue());
+        return ProblemDetail.forStatusAndDetail(
+                HttpStatus.BAD_REQUEST,
+                "El parametro '" + ex.getName() + "' tiene un valor invalido."
+        );
+    }
+
+    // 400 - Bad Request
+    // La contraseña actual no coincide al cambiarla. Es un error del formulario, no de autenticación:
+    // con 401 el front desloguearía al usuario.
+    @ExceptionHandler(InvalidPasswordException.class)
+    public ProblemDetail handlerInvalidPassword(InvalidPasswordException ex) {
+        ValidationError error = new ValidationError(
+                "currentPassword",
+                null,                 // nunca devolver la contraseña
+                "InvalidPassword",
+                ex.getMessage()
+        );
+        return buildValidationProblem(List.of(error), List.of(), "La solicitud contiene errores.");
     }
 
     // 400 - Bad Request
@@ -223,6 +269,13 @@ public class GlobalExceptionHandler {
     public ProblemDetail handleJwtException(JwtException ex) {
         log.debug("Jwt token no encontrado: {}", ex.getMessage());
         return ProblemDetail.forStatusAndDetail(HttpStatus.UNAUTHORIZED, "Jwt token no encontrado");
+    }
+    // 429 - Too Many Requests
+    // Se superaron los intentos de cambio de contraseña dentro de la ventana configurada.
+    @ExceptionHandler(PasswordChangeLockedException.class)
+    public ProblemDetail handlePasswordChangeLocked(PasswordChangeLockedException ex) {
+        log.warn("Cambio de contraseña bloqueado: {}", ex.getMessage());
+        return ProblemDetail.forStatusAndDetail(HttpStatus.TOO_MANY_REQUESTS, ex.getMessage());
     }
 
     @ExceptionHandler(UsernameNotFoundException.class)

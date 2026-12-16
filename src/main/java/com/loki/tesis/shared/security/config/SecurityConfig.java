@@ -62,8 +62,15 @@ public class SecurityConfig {
                 .requestMatchers(HttpMethod.POST, "/api/auth/password/reset").permitAll()
 
                 // Endpoint publicos de lectura.
-                .requestMatchers(HttpMethod.GET, "/api/products/**").permitAll()
+                .requestMatchers(HttpMethod.GET, "/api/products/published").permitAll()
+                .requestMatchers(HttpMethod.GET, "/api/products/{productCode:[0-9a-fA-F-]+}").permitAll()
                 .requestMatchers(HttpMethod.GET, "/api/categories").permitAll()
+
+                // Listados sin filtro por vendedor: solo ADMIN.
+                .requestMatchers(HttpMethod.GET,
+                    "/api/products",
+                    "/api/products/unpublished",
+                    "/api/products/created/*").hasRole("ADMIN")
 
                 .anyRequest().authenticated()
             )

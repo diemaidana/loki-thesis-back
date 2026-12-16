@@ -10,12 +10,15 @@ import com.loki.tesis.products.ProductMapper;
 import com.loki.tesis.products.ProductRepository;
 import com.loki.tesis.products.ProductSpecification;
 import com.loki.tesis.products.ProductStatus;
+import com.loki.tesis.products.dtos.request.OwnerStatusFilter;
 import com.loki.tesis.products.dtos.request.ProductFilter;
 import com.loki.tesis.products.dtos.request.ProductRequestDto;
+import com.loki.tesis.products.dtos.response.OwnerProductResponseDto;
 import com.loki.tesis.products.dtos.response.ProductCreatedResponseDto;
 import com.loki.tesis.products.dtos.response.ProductDetailResponseDto;
 import com.loki.tesis.products.dtos.response.ProductSummaryResponseDto;
 import com.loki.tesis.products.entities.Product;
+import com.loki.tesis.products.exception.ResourceNotFoundException;
 import com.loki.tesis.user.entity.User;
 import com.loki.tesis.user.repository.UserRepository;
 import com.loki.tesis.user.service.UserService;
@@ -64,7 +67,7 @@ public class ProductService {
     }
 
     private void validateCategories(Set<CategoryEntity> categoriesFound, Set<UUID> categoriesRequest) {
-        if(categoriesFound.size() != categoriesRequest.size())
+        if (categoriesFound.size() != categoriesRequest.size())
             throw new IllegalArgumentException("One or more categories do not exist.");
     }
 
@@ -103,7 +106,7 @@ public class ProductService {
     }
 
     public ProductDetailResponseDto getProductDetailsByProductCode(UUID productCode) {
-        Product product = getProductEntity(productCode);
+        Product product = findByProductCodeAndStatus(productCode, ProductStatus.PUBLISHED);
         List<String> imagesUrl = product.getImagesPublicId();
         return productMapper.toProductDetailDto(product, imagesUrl);
     }
@@ -120,7 +123,7 @@ public class ProductService {
 
     private Product getProductEntity(UUID productCode) {
         return productRepository.findByProductCode(productCode)
-                .orElseThrow(() -> new EntityNotFoundException("Product not found."));
+                .orElseThrow(() -> new ResourceNotFoundException("Product not found."));
     }
 
     @Transactional
@@ -130,7 +133,7 @@ public class ProductService {
         ensureCallerIsSeller(credential, product.getSeller()); // Verifico que el email coincida.
         validateSellerEmailVerified(credential.getUser());
 
-        if(product.getStatus().equals(ProductStatus.DELETED))
+        if (product.getStatus().equals(ProductStatus.DELETED))
             throw new IllegalArgumentException("Product is already deleted.");
 
         product.setStatus(ProductStatus.DELETED);
@@ -143,7 +146,7 @@ public class ProductService {
         ensureCallerIsSeller(credential, product.getSeller()); // Verifico que el email coincida.
         validateSellerEmailVerified(credential.getUser());
 
-        if(images.isEmpty() || images.size() > 5)
+        if (images.isEmpty() || images.size() > 5)
             throw new IllegalArgumentException("At least one image must be provided.");
 
         productImageService.addImages(product, images);
@@ -178,18 +181,45 @@ public class ProductService {
         return productRepository.findAll(specification, page)
                 .map(productMapper::toProductCreatedDto);
     }
-/*
-    private Specification<Product> getSpecificationFilter(String title,
-                                                          List<UUID> categoryCodes,
-                                                          BigDecimal minPrice,
-                                                          BigDecimal maxPrice) {
-        return Specification.allOf(
-                ProductSpecification.titleContains(title),
-                ProductSpecification.hasCategories(categoryCodes),
-                ProductSpecification.priceBetween(minPrice, maxPrice)
+
+    // Productos del vendedor logueado
+    public Page<OwnerProductResponseDto> getMyProducts(ProductFilter filter,
+                                                       OwnerStatusFilter status,
+                                                       Pageable page,
+                                                       Credential credential) {
+
+        Specification<Product> specification = Specification.allOf(
+                ProductSpecification.hasSeller(credential.getUser().getUuid()),
+                getOwnerStatusSpecification(status),
+                getSpecificationFilter(filter, null)
         );
+
+        return productRepository.findAll(specification, page)
+                .map(
+                        product -> productMapper.toOwnerProductDto(product, product.getCoverImage())
+                );
     }
- */
+
+    // Detalle de un producto propio
+    public OwnerProductResponseDto getMyProduct(UUID productCode, Credential credential) {
+        Product product = getOwnedProductEntity(productCode, credential);
+        return productMapper.toOwnerProductDto(product, product.getCoverImage());
+    }
+
+    // Metodos privados
+
+    /*
+        private Specification<Product> getSpecificationFilter(String title,
+                                                              List<UUID> categoryCodes,
+                                                              BigDecimal minPrice,
+                                                              BigDecimal maxPrice) {
+            return Specification.allOf(
+                    ProductSpecification.titleContains(title),
+                    ProductSpecification.hasCategories(categoryCodes),
+                    ProductSpecification.priceBetween(minPrice, maxPrice)
+            );
+        }
+     */
     private Specification<Product> getSpecificationFilter(ProductFilter filter, ProductStatus status) {
         return Specification.allOf(
                 ProductSpecification.hasStatus(status),
@@ -199,19 +229,40 @@ public class ProductService {
         );
     }
 
-    // Metodos privados
-
     // Verifico que el usuario tenga el email verificado.
     private void validateSellerEmailVerified(User seller) {
-        if(!credentialService.isEmailVerifiedForUser(seller.getId())){
+        if (!credentialService.isEmailVerifiedForUser(seller.getId())) {
             throw new EmailNotVerifiedException("Seller's email must be verified.");
         }
     }
 
     // Verifico que el email de la credencial y producto sean el mismo.
     private void ensureCallerIsSeller(Credential caller, User seller) {
-        if(! (Objects.equals(caller.getUser().getUuid(), seller.getUuid()))){
+        if (!(Objects.equals(caller.getUser().getUuid(), seller.getUuid()))) {
             throw new ForbiddenException("You don't have permission to modify this product.\"");
         }
+    }
+
+    private Product findByProductCodeAndStatus(UUID productCode, ProductStatus status) {
+        return productRepository.findByProductCodeAndStatus(productCode, status).orElseThrow(() -> new ResourceNotFoundException("Product not found."));
+    }
+
+    // Sin status → todos menos DELETED. Con status → sólo ese.
+    private Specification<Product> getOwnerStatusSpecification(OwnerStatusFilter status) {
+        if (status == null) return ProductSpecification.isNotDeleted();
+        return ProductSpecification.hasStatus(status.toProductStatus());
+    }
+
+    // Busca un producto del vendedor logueado (no eliminado).
+    // Ajeno, eliminado o inexistente → mismo 404, para no revelar qué códigos existen.
+    private Product getOwnedProductEntity(UUID productCode, Credential credential) {
+        Specification<Product> specification = Specification.allOf(
+                ProductSpecification.hasProductCode(productCode),
+                ProductSpecification.hasSeller(credential.getUser().getUuid()),
+                ProductSpecification.isNotDeleted()
+        );
+
+        return productRepository.findOne(specification)
+                .orElseThrow(() -> new ResourceNotFoundException("Product not found."));
     }
 }

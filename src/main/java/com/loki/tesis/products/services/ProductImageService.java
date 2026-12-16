@@ -57,9 +57,12 @@ public class ProductImageService {
                 .findFirst()
                 .orElseThrow(() -> new EntityNotFoundException("Image not found."));
 
+        // Primero las reglas del dominio (puede lanzar si el producto publicado se queda sin imágenes),
+        // después Cloudinary: así nunca se borra en Cloudinary una imagen que sigue en la base.
+        product.deleteImage(imageToDelete);
+
         try {
             cloudinary.uploader().destroy(publicId, Map.of());
-            product.deleteImage(imageToDelete);
         } catch (IOException e) {
             throw new RuntimeException(e);
         }
