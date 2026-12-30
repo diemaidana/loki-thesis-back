@@ -5,23 +5,31 @@ import com.loki.tesis.auth.verification.verificationToken.exception.InvalidToken
 import com.loki.tesis.auth.verification.verificationToken.exception.TokenAlreadyUsedException;
 import com.loki.tesis.auth.verification.verificationToken.exception.TokenExpiredException;
 import com.loki.tesis.auth.verification.verificationToken.exception.TokenNotFoundException;
+import com.loki.tesis.products.exception.InvalidProductStateException;
+import com.loki.tesis.products.exception.ResourceNotFoundException;
 import com.loki.tesis.shared.email.exception.EmailSendException;
 import com.loki.tesis.shared.exception.dto.GlobalError;
 import com.loki.tesis.shared.exception.dto.ValidationError;
 import com.loki.tesis.user.exception.UserAlreadyInactiveException;
 import com.loki.tesis.user.exception.UserNotFoundException;
+import io.jsonwebtoken.JwtException;
 import jakarta.validation.ConstraintViolation;
 import jakarta.validation.ConstraintViolationException;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.dao.OptimisticLockingFailureException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ProblemDetail;
+import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
+import org.springframework.security.access.AccessDeniedException;
+import org.springframework.security.core.AuthenticationException;
+import org.springframework.security.core.userdetails.UsernameNotFoundException;
 import org.springframework.validation.BindingResult;
 import org.springframework.validation.FieldError;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 
 import java.util.List;
 import java.util.Set;
@@ -59,9 +67,9 @@ public class GlobalExceptionHandler {
     // 202 - Conflict
     // Se dispara cuando el email ya se encuentra registrado.
     @ExceptionHandler(EmailAlreadyExistsException.class)
-    public ProblemDetail handleEmailAlreadyExists(EmailAlreadyExistsException ex) {
+    public ResponseEntity<Void> handleEmailAlreadyExists(EmailAlreadyExistsException ex) {
         log.debug("Email ya registrado: {}", ex.getMessage());
-        return ProblemDetail.forStatusAndDetail(HttpStatus.ACCEPTED, "Si el email no estaba registrado, te enviamos un email de verificación.");
+        return ResponseEntity.status(HttpStatus.ACCEPTED).build();
     }
 
     // 409 - Conflict
@@ -100,6 +108,22 @@ public class GlobalExceptionHandler {
         return buildValidationProblem(fieldErrors, globalErrors, "La solicitud contiene errores.");
     }
 
+    // 404 - Not Found
+    // Recurso inexistente o no visible para quien lo pide (ej: producto no publicado).
+    @ExceptionHandler(ResourceNotFoundException.class)
+    public ProblemDetail handleResourceNotFound(ResourceNotFoundException ex) {
+        log.debug("Recurso no encontrado: {}", ex.getMessage());
+        return ProblemDetail.forStatusAndDetail(HttpStatus.NOT_FOUND, ex.getMessage());
+    }
+
+    // 409 - Conflict
+    // La operación dejaría al producto en un estado inválido (ej: publicado sin imágenes).
+    @ExceptionHandler(InvalidProductStateException.class)
+    public ProblemDetail handleInvalidProductState(InvalidProductStateException ex) {
+        log.debug("Estado de producto invalido: {}", ex.getMessage());
+        return ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT, ex.getMessage());
+    }
+
     // 400 - Bad Request
     // Se dispara cuando el cuerpo de la request no se puede parsear
     // JSON cortado, vacio, etc.
@@ -110,6 +134,33 @@ public class GlobalExceptionHandler {
                 HttpStatus.BAD_REQUEST,
                 "El cuerpo de la solicitud esta mal o vacio."
         );
+    }
+
+    // 400 - Bad Request
+    // Un parametro de la URL no tiene el tipo esperado
+    // (ej: UUID mal formado en /products/abc, o ?status=DELETED en /api/me/products).
+    // No se devuelve el valor recibido: sólo se loguea.
+    @ExceptionHandler(MethodArgumentTypeMismatchException.class)
+    public ProblemDetail handleTypeMismatch(MethodArgumentTypeMismatchException ex) {
+        log.debug("Parametro con tipo invalido '{}': {}", ex.getName(), ex.getValue());
+        return ProblemDetail.forStatusAndDetail(
+                HttpStatus.BAD_REQUEST,
+                "El parametro '" + ex.getName() + "' tiene un valor invalido."
+        );
+    }
+
+    // 400 - Bad Request
+    // La contraseña actual no coincide al cambiarla. Es un error del formulario, no de autenticación:
+    // con 401 el front desloguearía al usuario.
+    @ExceptionHandler(InvalidPasswordException.class)
+    public ProblemDetail handlerInvalidPassword(InvalidPasswordException ex) {
+        ValidationError error = new ValidationError(
+                "currentPassword",
+                null,                 // nunca devolver la contraseña
+                "InvalidPassword",
+                ex.getMessage()
+        );
+        return buildValidationProblem(List.of(error), List.of(), "La solicitud contiene errores.");
     }
 
     // 400 - Bad Request
@@ -200,6 +251,37 @@ public class GlobalExceptionHandler {
     public ProblemDetail handleGeneric(Exception ex) {
         log.error("Error inesperado en la aplicacion: {}", ex.getMessage(), ex);
         return ProblemDetail.forStatusAndDetail(HttpStatus.INTERNAL_SERVER_ERROR, "Ocurrio un error inesperado.");
+    }
+
+    @ExceptionHandler(AuthenticationException.class)
+    public ProblemDetail handleAuthentication(AuthenticationException ex) {
+        log.debug("Autenticación requerida: {}", ex.getMessage());
+        return ProblemDetail.forStatusAndDetail(HttpStatus.UNAUTHORIZED, "Autenticación requerida.");
+    }
+
+    @ExceptionHandler(AccessDeniedException.class)
+    public ProblemDetail handleAccessDenied(AccessDeniedException ex) {
+        log.debug("Acceso denegado: {}", ex.getMessage());
+        return ProblemDetail.forStatusAndDetail(HttpStatus.FORBIDDEN, "No tenés permisos para acceder a este recurso.");
+    }
+
+    @ExceptionHandler(JwtException.class)
+    public ProblemDetail handleJwtException(JwtException ex) {
+        log.debug("Jwt token no encontrado: {}", ex.getMessage());
+        return ProblemDetail.forStatusAndDetail(HttpStatus.UNAUTHORIZED, "Jwt token no encontrado");
+    }
+    // 429 - Too Many Requests
+    // Se superaron los intentos de cambio de contraseña dentro de la ventana configurada.
+    @ExceptionHandler(PasswordChangeLockedException.class)
+    public ProblemDetail handlePasswordChangeLocked(PasswordChangeLockedException ex) {
+        log.warn("Cambio de contraseña bloqueado: {}", ex.getMessage());
+        return ProblemDetail.forStatusAndDetail(HttpStatus.TOO_MANY_REQUESTS, ex.getMessage());
+    }
+
+    @ExceptionHandler(UsernameNotFoundException.class)
+    public ProblemDetail handleUsernameNotFound(UsernameNotFoundException ex) {
+        log.debug("Usuario no encontrado desde JWT: {}", ex.getMessage());
+        return ProblemDetail.forStatusAndDetail(HttpStatus.UNAUTHORIZED, "Token JWT invalido o expirado.");
     }
 
 

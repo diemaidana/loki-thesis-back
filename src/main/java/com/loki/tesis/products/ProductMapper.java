@@ -1,6 +1,7 @@
 package com.loki.tesis.products;
 
 import com.loki.tesis.products.dtos.request.ProductRequestDto;
+import com.loki.tesis.products.dtos.response.OwnerProductResponseDto;
 import com.loki.tesis.products.dtos.response.ProductCreatedResponseDto;
 import com.loki.tesis.products.dtos.response.ProductDetailResponseDto;
 import com.loki.tesis.products.dtos.response.ProductSummaryResponseDto;
@@ -39,4 +40,8 @@ public interface ProductMapper {
 
     @Mapping(target = "images", source = "imagesUrl")
     ProductDetailResponseDto toProductDetailDto(Product product, List<String> imagesUrl);
+
+    // Vista del dueño: el resto de los campos se copian por nombre desde Product.
+    @Mapping(target = "coverImageUrl", source = "coverImageUrl")
+    OwnerProductResponseDto toOwnerProductDto(Product product, String coverImageUrl);
 }

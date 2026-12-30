@@ -17,5 +17,6 @@ public record AccountResponseDTO(
         AddressDTO address,
         AccountStatus status,
         Boolean emailVerified,
+        String phoneNumber,
         Instant createdAt
 ) {}

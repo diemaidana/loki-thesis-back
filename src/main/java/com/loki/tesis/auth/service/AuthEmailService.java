@@ -1,6 +1,7 @@
 package com.loki.tesis.auth.service;
 
 import com.loki.tesis.auth.credential.entity.Credential;
+import com.loki.tesis.auth.credential.service.CredentialService;
 import com.loki.tesis.auth.verification.verificationToken.enums.TokenType;
 import com.loki.tesis.auth.verification.verificationToken.service.VerificationTokenService;
 import com.loki.tesis.shared.email.dto.EmailMessage;
@@ -19,6 +20,7 @@ public class AuthEmailService {
     private final VerificationTokenService verificationTokenService;
     private final EmailService  emailService;
     private final PasswordEncoder passwordEncoder;
+    private final CredentialService  credentialService;
 
 
     @Value("${app.frontend.url}")
@@ -71,6 +73,16 @@ public class AuthEmailService {
         );
         emailService.send(buildEmailMessage(credential, "Tu contraseña fue actualizada.", "email/password-change", map));
     }
+    public void sendRegistrationAttemptEmail(Credential credential){
+        String url = frontendUrl + "/login" ;
+        Map<String, Object> map = Map.of(
+                "firstName", credential.getUser().getFirstName(),
+                "loginUrl", url,
+                "forgotPasswordUrl", frontendUrl +  "/forgot-password"
+        );
+
+        emailService.send(buildEmailMessage(credential, "Alguien intentó registrarse en Loki con tu email", "email/registration-attempt", map));
+    }
 
     // Metodo privado para la generación de emails.
     private EmailMessage buildEmailMessage(Credential credential, String subject, String templateName, Map<String, Object> variables) {
@@ -93,9 +105,10 @@ public class AuthEmailService {
 
     @Transactional
     public void resetPassword(String token, String newPassword){
-        Credential credential = verificationTokenService.consume(token,  TokenType.PASSWORD_RESET);
+        Credential credential = verificationTokenService.consume(token, TokenType.PASSWORD_RESET);
         credential.setPassword(passwordEncoder.encode(newPassword));
         credential.setTokenVersion(credential.getTokenVersion() + 1);
+        credentialService.clearPasswordChangeAttempts(credential);
         sendPasswordChangeNotificationEmail(credential);
     }
 }

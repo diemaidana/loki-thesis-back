@@ -1,12 +1,11 @@
 package com.loki.tesis.user.controller;
 
 import com.loki.tesis.auth.credential.entity.Credential;
-import com.loki.tesis.user.dto.UserResponseDTO;
+import com.loki.tesis.auth.dto.response.AccountResponseDTO;
 import com.loki.tesis.user.dto.UserUpdateDTO;
 import com.loki.tesis.user.service.UserService;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
-import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.validation.annotation.Validated;
@@ -22,20 +21,18 @@ public class UserController {
 
     private final UserService userService;
 
-    @GetMapping("/me")
-    public ResponseEntity<UserResponseDTO> getUserProfile(@AuthenticationPrincipal Credential credential) {
-        return ResponseEntity.ok(userService.getUserByUuid(credential.getUser().getUuid()));
+    //El GET /users/me lo traemos desde auth. El endpoint esta funcionando ahi.
+
+    @PatchMapping("/me")
+    public ResponseEntity<AccountResponseDTO> updateUser(@AuthenticationPrincipal Credential credential,
+                                                         @Valid @RequestBody UserUpdateDTO userUpdateDTO) {
+        AccountResponseDTO updatedUser = userService.updateUser(userUpdateDTO, credential);
+        return ResponseEntity.ok(updatedUser);
     }
 
-    @PatchMapping("/{uuid}")
-    public ResponseEntity<UserResponseDTO> updateUser(@PathVariable UUID uuid, @RequestBody @Valid UserUpdateDTO userUpdateDTO) {
-        UserResponseDTO updatedUser = userService.updateUser(uuid, userUpdateDTO);
-        return ResponseEntity.status(HttpStatus.OK).body(updatedUser);
-    }
-
-    @DeleteMapping("/{uuid}")
-    public ResponseEntity<Void> deleteUser(@PathVariable UUID uuid) {
-        userService.deleteUser(uuid);
+    @DeleteMapping("/me")
+    public ResponseEntity<Void> deleteUser(@AuthenticationPrincipal Credential credential) {
+        userService.deleteUser(credential.getUser().getUuid());
         return ResponseEntity.noContent().build();
     }
 }

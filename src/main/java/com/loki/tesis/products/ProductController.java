@@ -1,7 +1,10 @@
 package com.loki.tesis.products;
 
 import com.loki.tesis.auth.credential.entity.Credential;
+import com.loki.tesis.products.dtos.request.OwnerStatusFilter;
+import com.loki.tesis.products.dtos.request.ProductFilter;
 import com.loki.tesis.products.dtos.request.ProductRequestDto;
+import com.loki.tesis.products.dtos.response.OwnerProductResponseDto;
 import com.loki.tesis.products.dtos.response.ProductCreatedResponseDto;
 import com.loki.tesis.products.dtos.response.ProductDetailResponseDto;
 import com.loki.tesis.products.dtos.response.ProductSummaryResponseDto;
@@ -11,13 +14,12 @@ import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
+import org.springframework.data.web.PageableDefault;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.multipart.MultipartFile;
-
-import java.math.BigDecimal;
 import java.util.List;
 import java.util.UUID;
 
@@ -43,33 +45,25 @@ public class ProductController {
     }
 
     @GetMapping
-    public ResponseEntity<Page<ProductCreatedResponseDto>> getAll(@RequestParam(required = false) String title,
-                                                                  @RequestParam(required = false) List<UUID> categoryCodes,
-                                                                  @RequestParam(required = false) BigDecimal minPrice,
-                                                                  @RequestParam(required = false) BigDecimal maxPrice,
-                                                                  Pageable page) {
-        return ResponseEntity.ok(productService.getAllCreated(title, categoryCodes, minPrice, maxPrice, page));
+    public ResponseEntity<Page<ProductCreatedResponseDto>> getAll(
+                                                                    @Valid ProductFilter filter,
+                                                                    @PageableDefault(size = 20) Pageable page) {
+        return ResponseEntity.ok(productService.getAllCreated(filter, page));
     }
 
     @GetMapping("/published")
-    public ResponseEntity<Page<ProductSummaryResponseDto>> getAllPublished(@RequestParam(required = false) String title,
-                                                                  @RequestParam(required = false) List<UUID> categoryCodes,
-                                                                  @RequestParam(required = false) BigDecimal minPrice,
-                                                                  @RequestParam(required = false) BigDecimal maxPrice,
-                                                                  Pageable page) {
-        return ResponseEntity.ok(productService.getAllPublished(title, categoryCodes, minPrice, maxPrice, page));
+    public ResponseEntity<Page<ProductSummaryResponseDto>> getAllPublished(
+            @Valid ProductFilter filter,
+            @PageableDefault(size = 20) Pageable page) {
+        return ResponseEntity.ok(productService.getAllPublished(filter, page));
     }
 
     @GetMapping("/unpublished")
-    public ResponseEntity<Page<ProductCreatedResponseDto>> getAllUnpublished(@RequestParam(required = false) String title,
-                                                                           @RequestParam(required = false) List<UUID> categoryCodes,
-                                                                           @RequestParam(required = false) BigDecimal minPrice,
-                                                                           @RequestParam(required = false) BigDecimal maxPrice,
-                                                                           Pageable page) {
-        return ResponseEntity.ok(productService.getAllUnpublished(title, categoryCodes, minPrice, maxPrice, page));
+    public ResponseEntity<Page<ProductCreatedResponseDto>> getAllUnpublished(
+                                                                            @Valid ProductFilter filter,
+                                                                            @PageableDefault(size = 20) Pageable page) {
+        return ResponseEntity.ok(productService.getAllUnpublished(filter, page));
     }
-
-
 
     @GetMapping("/{productCode}")
     public ResponseEntity<ProductDetailResponseDto> getProductDetailByProductCode(@PathVariable UUID productCode) {
@@ -93,5 +87,21 @@ public class ProductController {
     public ResponseEntity<ProductSummaryResponseDto> uploadImages(@PathVariable UUID productCode, @RequestPart List<@ValidImage MultipartFile> images,
                                                                   @AuthenticationPrincipal Credential credential) {
         return ResponseEntity.ok(productService.uploadImages(productCode, images, credential));
+    }
+
+    @GetMapping("/owner")
+    public ResponseEntity<Page<OwnerProductResponseDto>> getAllOwnerProducts(
+            @Valid ProductFilter filter,
+            @RequestParam(name = "status", required = false) OwnerStatusFilter  ownerStatusFilter,
+            @PageableDefault(size = 20) Pageable page,
+            @AuthenticationPrincipal Credential credential) {
+        return ResponseEntity.ok(productService.getMyProducts(filter,ownerStatusFilter, page, credential));
+    }
+
+    @GetMapping("/owner/{productCode}")
+    public ResponseEntity<OwnerProductResponseDto> getOwnerProductByProductCode(
+                                                                @PathVariable UUID productCode,
+                                                                @AuthenticationPrincipal Credential credential) {
+        return ResponseEntity.ok(productService.getMyProduct(productCode, credential));
     }
 }
